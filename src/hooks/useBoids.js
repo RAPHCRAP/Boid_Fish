@@ -4,20 +4,31 @@ import {
   computeSeparation,
   computeAlignment,
   computeCohesion,
+  computeWander,
   computeSteering,
   limitSteering,
   updateVelocity,
   updatePosition,
   wrapPosition,
 } from './boidRules'
-import { BOUNDS } from '../utils/constants'
+import { BOUNDS, BOID_DEFAULTS } from '../utils/constants'
+
+// Random value in [base*(1-variance), base*(1+variance)]
+function randomize(base, variance) {
+  return base * (1 + (Math.random() * 2 - 1) * variance)
+}
 
 export function useBoids(count) {
   const positions = useRef(new Float32Array(count * 3))
   const velocities = useRef(new Float32Array(count * 3))
   const initialized = useRef(false)
 
+  // NEW — per-boid individual traits + wander memory, set once at init
+  const individual = useRef([])
+
   if (!initialized.current) {
+    const v = BOID_DEFAULTS.individualityVariance
+
     for (let i = 0; i < count; i++) {
       positions.current[i * 3 + 0] = (Math.random() - 0.5) * BOUNDS.x * 2
       positions.current[i * 3 + 1] = (Math.random() - 0.5) * BOUNDS.y * 2
@@ -26,6 +37,16 @@ export function useBoids(count) {
       velocities.current[i * 3 + 0] = (Math.random() - 0.5) * 2
       velocities.current[i * 3 + 1] = (Math.random() - 0.5) * 2
       velocities.current[i * 3 + 2] = (Math.random() - 0.5) * 2
+
+      individual.current.push({
+        maxSpeed: randomize(BOID_DEFAULTS.maxSpeed, v.maxSpeed),
+        maxForce: randomize(BOID_DEFAULTS.maxForce, v.maxForce),
+        perceptionRadius: randomize(BOID_DEFAULTS.perceptionRadius, v.perceptionRadius),
+        wander: {
+          theta: Math.random() * Math.PI * 2,
+          phi: Math.random() * Math.PI,
+        },
+      })
     }
     initialized.current = true
   }
@@ -34,8 +55,6 @@ export function useBoids(count) {
     const pos = positions.current
     const vel = velocities.current
 
-    // Snapshot current frame's state so every boid reads the SAME data —
-    // otherwise boid 5 would see boid 2's already-updated (next-frame) position.
     const snapshot = []
     for (let i = 0; i < count; i++) {
       const ix = i * 3
@@ -48,40 +67,35 @@ export function useBoids(count) {
     for (let i = 0; i < count; i++) {
       const p = snapshot[i].position
       const v = snapshot[i].velocity
+      const self = individual.current[i] // this boid's personal traits
 
-      // --- gather neighbors within perceptionRadius (O(N) per boid) ---
+      // --- gather neighbors using THIS boid's own perception radius ---
       const neighbors = []
       for (let j = 0; j < count; j++) {
         if (j === i) continue
         const diff = sub(p, snapshot[j].position)
-        if (lengthSq(diff) < params.perceptionRadius ** 2) {
+        if (lengthSq(diff) < self.perceptionRadius ** 2) {
           neighbors.push(snapshot[j])
         }
       }
 
-      // --- 1,2,3: the three rules ---
       const S = computeSeparation(p, neighbors)
-      const A = computeAlignment(v, neighbors, params.maxSpeed)
-      const C = computeCohesion(p, v, neighbors, params.maxSpeed)
+      const A = computeAlignment(v, neighbors, self.maxSpeed)
+      const C = computeCohesion(p, v, neighbors, self.maxSpeed)
+      const W = computeWander(self.wander, params.wanderJitter, delta)
 
-      // --- 4: weighted sum ---
-      const F = computeSteering(
-        S, A, C,
-        params.separationWeight,
-        params.alignmentWeight,
-        params.cohesionWeight
-      )
+      // weighted sum now includes wander alongside the original 3
+      let F = computeSteering(S, A, C, params.separationWeight, params.alignmentWeight, params.cohesionWeight)
+      F = [
+        F[0] + W[0] * params.wanderWeight,
+        F[1] + W[1] * params.wanderWeight,
+        F[2] + W[2] * params.wanderWeight,
+      ]
 
-      // --- 5: smooth limiter ---
-      const Fsmooth = limitSteering(F, params.maxForce)
-
-      // --- 6: velocity update ---
-      const vNew = updateVelocity(v, Fsmooth, delta, params.maxSpeed)
-
-      // --- 7: position update ---
+      // use THIS boid's own maxForce, not the shared default
+      const Fsmooth = limitSteering(F, self.maxForce)
+      const vNew = updateVelocity(v, Fsmooth, delta, self.maxSpeed)
       const pNewRaw = updatePosition(p, vNew, delta)
-
-      // --- 8: wrap around bounds ---
       const pNew = wrapPosition(pNewRaw, BOUNDS)
 
       const ix = i * 3

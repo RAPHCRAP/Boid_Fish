@@ -19,8 +19,9 @@ export default function FishSwarm() {
     alignmentWeight: { value: BOID_DEFAULTS.alignmentWeight, min: 0, max: 5 },
     cohesionWeight: { value: BOID_DEFAULTS.cohesionWeight, min: 0, max: 5 },
     boundsWeight: { value: BOID_DEFAULTS.boundsWeight, min: 0, max: 10 },
+    wanderWeight: { value: BOID_DEFAULTS.wanderWeight, min: 0, max: 5 },     // NEW
+    wanderJitter: { value: BOID_DEFAULTS.wanderJitter, min: 0, max: 3 },     // NEW
   })
-
   useFrame((state, delta) => {
     update(Math.min(delta, 0.05), params) // clamp delta to avoid huge jumps on tab-switch
 

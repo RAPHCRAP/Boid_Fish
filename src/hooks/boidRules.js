@@ -50,6 +50,21 @@ export function computeSteering(S, A, C, ws, wa, wc) {
 }
 
 
+// 4️⃣b Wander — persistent per-boid random steering.
+// Each boid owns a slowly-drifting spherical angle (theta, phi). Every frame
+// we nudge that angle randomly and convert it to a direction vector — this
+// gives smooth, continuous randomness instead of jittery frame-to-frame noise.
+export function computeWander(wanderState, jitter, dt) {
+  wanderState.theta += (Math.random() - 0.5) * jitter * dt
+  wanderState.phi += (Math.random() - 0.5) * jitter * dt
+
+  const sinPhi = Math.sin(wanderState.phi)
+  return [
+    sinPhi * Math.cos(wanderState.theta),
+    Math.cos(wanderState.phi),
+    sinPhi * Math.sin(wanderState.theta),
+  ]
+}
 
 // 5️⃣ Smooth steering limiter
 // s = ||F|| / Fmax ; s' = smoothstep(0,1,s) ; Fsmooth = normalize(F) * (s' * Fmax)
