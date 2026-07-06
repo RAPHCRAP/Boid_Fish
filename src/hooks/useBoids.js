@@ -10,6 +10,7 @@ import {
   updateVelocity,
   updatePosition,
   wrapPosition,
+  isInFieldOfView,
 } from './boidRules'
 import { BOUNDS, BOID_DEFAULTS } from '../utils/constants'
 
@@ -64,6 +65,8 @@ export function useBoids(count) {
       })
     }
 
+    const fovCos = Math.cos((params.fovAngle * Math.PI / 180) / 2)
+
     for (let i = 0; i < count; i++) {
       const p = snapshot[i].position
       const v = snapshot[i].velocity
@@ -75,7 +78,10 @@ export function useBoids(count) {
         if (j === i) continue
         const diff = sub(p, snapshot[j].position)
         if (lengthSq(diff) < self.perceptionRadius ** 2) {
-          neighbors.push(snapshot[j])
+          if(isInFieldOfView(p, v, snapshot[j].position, fovCos))
+          {
+            neighbors.push(snapshot[j])
+          }
         }
       }
 

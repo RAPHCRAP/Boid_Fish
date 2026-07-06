@@ -1,4 +1,19 @@
-    import { sub, add, scale, length, lengthSq, normalize, smoothstep } from './boidMath'
+    import { sub, add, dot, scale, length, lengthSq, normalize, smoothstep } from './boidMath'
+
+
+// Field-of-view check: is `otherPos` within a forward-facing cone of `fovCos`
+// (cosine of the half-angle) from `selfPos`, given `selfPos` is heading `velocity`?
+// Boids with near-zero velocity have no defined "forward" — treat everything
+// as visible rather than culling based on an undefined heading.
+export function isInFieldOfView(selfPos, velocity, otherPos, fovCos) {
+  if (lengthSq(velocity) < 1e-6) return true
+
+  const forward = normalize(velocity)
+  const toOther = normalize(sub(otherPos, selfPos))
+  const cosAngle = dot(forward, toOther)
+
+  return cosAngle > fovCos
+}
 
 // 1️⃣ Separation
 // S = (1/k) * Σ (p - p_i) / ||p - p_i||²

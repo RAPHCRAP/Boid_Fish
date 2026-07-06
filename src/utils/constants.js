@@ -1,9 +1,12 @@
-export const BOUNDS = { x: 10, y: 6, z: 10 } // half-extents of the box
+export const BOUNDS = { x: 15, y: 15, z: 15 } // half-extents of the box
 
 export const BOID_DEFAULTS = {
-  count: 200,
+  count: 1000,
   perceptionRadius: 3,
+  fovAngle: 270,
+
   separationRadius: 1.2,
+  
   maxSpeed: 4,
   maxForce: 6,
   separationWeight: 1.5,
