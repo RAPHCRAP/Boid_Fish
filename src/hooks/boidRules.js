@@ -1,0 +1,75 @@
+    import { sub, add, scale, length, lengthSq, normalize, smoothstep } from './boidMath'
+
+// 1️⃣ Separation
+// S = (1/k) * Σ (p - p_i) / ||p - p_i||²
+export function computeSeparation(p, neighbors) {
+  if (neighbors.length === 0) return [0, 0, 0]
+
+  let sum = [0, 0, 0]
+  for (const n of neighbors) {
+    const diff = sub(p, n.position)
+    const distSq = lengthSq(diff)
+    if (distSq < 1e-6) continue // skip near-identical positions
+    sum = add(sum, scale(diff, 1 / distSq))
+  }
+  return scale(sum, 1 / neighbors.length)
+}
+
+// 2️⃣ Alignment
+// A = normalize( (1/k) * Σ v_i ) * v_max - v
+export function computeAlignment(v, neighbors, maxSpeed) {
+  if (neighbors.length === 0) return [0, 0, 0]
+
+  let sum = [0, 0, 0]
+  for (const n of neighbors) {
+    sum = add(sum, n.velocity)
+  }
+  const avgVel = scale(sum, 1 / neighbors.length)
+  const desired = scale(normalize(avgVel), maxSpeed)
+  return sub(desired, v)
+}
+
+// 3️⃣ Cohesion
+// C = normalize( (1/k) * Σ (p_i - p) ) * v_max - v
+export function computeCohesion(p, v, neighbors, maxSpeed) {
+  if (neighbors.length === 0) return [0, 0, 0]
+
+  let sum = [0, 0, 0]
+  for (const n of neighbors) {
+    sum = add(sum, sub(n.position, p))
+  }
+  const avgOffset = scale(sum, 1 / neighbors.length)
+  const desired = scale(normalize(avgOffset), maxSpeed)
+  return sub(desired, v)
+}
+
+// 4️⃣ Weighted steering force
+// F = ws*S + wa*A + wc*C
+export function computeSteering(S, A, C, ws, wa, wc) {
+  return add(add(scale(S, ws), scale(A, wa)), scale(C, wc))
+}
+
+// 5️⃣ Smooth steering limiter
+// s = ||F|| / Fmax ; s' = smoothstep(0,1,s) ; Fsmooth = normalize(F) * (s' * Fmax)
+export function limitSteering(F, maxForce) {
+  const mag = length(F)
+  if (mag < 1e-6) return [0, 0, 0]
+
+  const s = mag / maxForce
+  const sPrime = smoothstep(0, 1, s)
+  return scale(normalize(F), sPrime * maxForce)
+}
+
+// 6️⃣ Velocity update
+// v <- normalize(v + Fsmooth * dt) * min(||v + Fsmooth*dt||, vmax)
+export function updateVelocity(v, Fsmooth, dt, maxSpeed) {
+  const vNew = add(v, scale(Fsmooth, dt))
+  const speed = Math.min(length(vNew), maxSpeed)
+  return scale(normalize(vNew), speed)
+}
+
+// 7️⃣ Position update
+// p <- p + v * dt
+export function updatePosition(p, v, dt) {
+  return add(p, scale(v, dt))
+}
