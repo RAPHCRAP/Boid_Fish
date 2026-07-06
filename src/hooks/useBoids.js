@@ -8,6 +8,7 @@ import {
   limitSteering,
   updateVelocity,
   updatePosition,
+  wrapPosition,
 } from './boidRules'
 import { BOUNDS } from '../utils/constants'
 
@@ -78,7 +79,10 @@ export function useBoids(count) {
       const vNew = updateVelocity(v, Fsmooth, delta, params.maxSpeed)
 
       // --- 7: position update ---
-      const pNew = updatePosition(p, vNew, delta)
+      const pNewRaw = updatePosition(p, vNew, delta)
+
+      // --- 8: wrap around bounds ---
+      const pNew = wrapPosition(pNewRaw, BOUNDS)
 
       const ix = i * 3
       vel[ix] = vNew[0]; vel[ix + 1] = vNew[1]; vel[ix + 2] = vNew[2]

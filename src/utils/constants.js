@@ -1,7 +1,7 @@
 export const BOUNDS = { x: 10, y: 6, z: 10 } // half-extents of the box
 
 export const BOID_DEFAULTS = {
-  count: 20,
+  count: 200,
   perceptionRadius: 3,
   separationRadius: 1.2,
   maxSpeed: 4,
@@ -9,5 +9,16 @@ export const BOID_DEFAULTS = {
   separationWeight: 1.5,
   alignmentWeight: 1.0,
   cohesionWeight: 1.0,
-  boundsWeight: 3.0,   // how hard fish steer back when near the wall
+  boundsWeight: 3.0,
+
+  // NEW — wander
+  wanderWeight: 1.2,
+  wanderJitter: 0.6,   // radians/sec of random turning noise
+
+  // NEW — how much each boid can deviate from the group defaults, as a fraction
+  individualityVariance: {
+    maxSpeed: 0.3,     // ±30%
+    maxForce: 0.3,
+    perceptionRadius: 0.25,
+  },
 }

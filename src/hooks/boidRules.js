@@ -49,6 +49,8 @@ export function computeSteering(S, A, C, ws, wa, wc) {
   return add(add(scale(S, ws), scale(A, wa)), scale(C, wc))
 }
 
+
+
 // 5️⃣ Smooth steering limiter
 // s = ||F|| / Fmax ; s' = smoothstep(0,1,s) ; Fsmooth = normalize(F) * (s' * Fmax)
 export function limitSteering(F, maxForce) {
@@ -72,4 +74,20 @@ export function updateVelocity(v, Fsmooth, dt, maxSpeed) {
 // p <- p + v * dt
 export function updatePosition(p, v, dt) {
   return add(p, scale(v, dt))
+}
+
+// 8️⃣ Boundary wrap (toroidal space)
+// If a boid exits one side of the box, it reappears on the opposite side.
+export function wrapPosition(p, bounds) {
+  const wrap = (value, half) => {
+    if (value > half) return -half
+    if (value < -half) return half
+    return value
+  }
+
+  return [
+    wrap(p[0], bounds.x),
+    wrap(p[1], bounds.y),
+    wrap(p[2], bounds.z),
+  ]
 }
