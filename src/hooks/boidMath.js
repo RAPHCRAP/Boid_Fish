@@ -31,3 +31,20 @@ export function smoothstep(edge0, edge1, x) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
 }
+
+
+// 8️⃣ Boundary wrap (toroidal space)
+// If a boid exits one side of the box, it reappears on the opposite side.
+export function wrapPosition(p, bounds) {
+  const wrap = (value, half) => {
+    if (value > half) return -half
+    if (value < -half) return half
+    return value
+  }
+
+  return [
+    wrap(p[0], bounds.x),
+    wrap(p[1], bounds.y),
+    wrap(p[2], bounds.z),
+  ]
+}

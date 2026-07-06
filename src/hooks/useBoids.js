@@ -1,13 +1,19 @@
-import { useRef, useMemo } from 'react'
-import { SpatialGrid } from '../utils/spatialGrid'
+import { useRef } from 'react'
+import { sub, lengthSq } from './boidMath'
+import {
+  computeSeparation,
+  computeAlignment,
+  computeCohesion,
+  computeSteering,
+  limitSteering,
+  updateVelocity,
+  updatePosition,
+} from './boidRules'
 import { BOUNDS } from '../utils/constants'
-
-const tmp = { sep: [0, 0, 0], ali: [0, 0, 0], coh: [0, 0, 0], bound: [0, 0, 0] }
 
 export function useBoids(count) {
   const positions = useRef(new Float32Array(count * 3))
   const velocities = useRef(new Float32Array(count * 3))
-  const grid = useMemo(() => new SpatialGrid(3), [])
   const initialized = useRef(false)
 
   if (!initialized.current) {
@@ -27,103 +33,56 @@ export function useBoids(count) {
     const pos = positions.current
     const vel = velocities.current
 
-    grid.clear()
+    // Snapshot current frame's state so every boid reads the SAME data —
+    // otherwise boid 5 would see boid 2's already-updated (next-frame) position.
+    const snapshot = []
     for (let i = 0; i < count; i++) {
-      grid.insert(i, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])
+      const ix = i * 3
+      snapshot.push({
+        position: [pos[ix], pos[ix + 1], pos[ix + 2]],
+        velocity: [vel[ix], vel[ix + 1], vel[ix + 2]],
+      })
     }
 
     for (let i = 0; i < count; i++) {
-      const ix = i * 3
-      const px = pos[ix], py = pos[ix + 1], pz = pos[ix + 2]
-      const vx = vel[ix], vy = vel[ix + 1], vz = vel[ix + 2]
+      const p = snapshot[i].position
+      const v = snapshot[i].velocity
 
-      tmp.sep = [0, 0, 0]
-      tmp.ali = [0, 0, 0]
-      tmp.coh = [0, 0, 0]
-      let sepCount = 0, aliCount = 0, cohCount = 0
-
-      const neighbors = grid.getNearby(px, py, pz)
-
-      for (const j of neighbors) {
+      // --- gather neighbors within perceptionRadius (O(N) per boid) ---
+      const neighbors = []
+      for (let j = 0; j < count; j++) {
         if (j === i) continue
-        const jx = j * 3
-        const ox = pos[jx], oy = pos[jx + 1], oz = pos[jx + 2]
-        const dx = px - ox, dy = py - oy, dz = pz - oz
-        const distSq = dx * dx + dy * dy + dz * dz
-
-        if (distSq < params.perceptionRadius ** 2 && distSq > 0.0001) {
-          // Separation — steer away from close neighbors, weighted by closeness
-          if (distSq < params.separationRadius ** 2) {
-            const dist = Math.sqrt(distSq)
-            tmp.sep[0] += dx / dist
-            tmp.sep[1] += dy / dist
-            tmp.sep[2] += dz / dist
-            sepCount++
-          }
-          // Alignment — match average neighbor velocity
-          tmp.ali[0] += vel[jx]
-          tmp.ali[1] += vel[jx + 1]
-          tmp.ali[2] += vel[jx + 2]
-          aliCount++
-          // Cohesion — steer toward average neighbor position
-          tmp.coh[0] += ox
-          tmp.coh[1] += oy
-          tmp.coh[2] += oz
-          cohCount++
+        const diff = sub(p, snapshot[j].position)
+        if (lengthSq(diff) < params.perceptionRadius ** 2) {
+          neighbors.push(snapshot[j])
         }
       }
 
-      let ax = 0, ay = 0, az = 0
+      // --- 1,2,3: the three rules ---
+      const S = computeSeparation(p, neighbors)
+      const A = computeAlignment(v, neighbors, params.maxSpeed)
+      const C = computeCohesion(p, v, neighbors, params.maxSpeed)
 
-      if (sepCount > 0) {
-        ax += (tmp.sep[0] / sepCount) * params.separationWeight
-        ay += (tmp.sep[1] / sepCount) * params.separationWeight
-        az += (tmp.sep[2] / sepCount) * params.separationWeight
-      }
-      if (aliCount > 0) {
-        ax += (tmp.ali[0] / aliCount - vx) * params.alignmentWeight * 0.1
-        ay += (tmp.ali[1] / aliCount - vy) * params.alignmentWeight * 0.1
-        az += (tmp.ali[2] / aliCount - vz) * params.alignmentWeight * 0.1
-      }
-      if (cohCount > 0) {
-        ax += (tmp.coh[0] / cohCount - px) * params.cohesionWeight * 0.05
-        ay += (tmp.coh[1] / cohCount - py) * params.cohesionWeight * 0.05
-        az += (tmp.coh[2] / cohCount - pz) * params.cohesionWeight * 0.05
-      }
+      // --- 4: weighted sum ---
+      const F = computeSteering(
+        S, A, C,
+        params.separationWeight,
+        params.alignmentWeight,
+        params.cohesionWeight
+      )
 
-      // Soft bounding box — steer back in as fish approach the wall
-      const margin = 2
-      if (px > BOUNDS.x - margin) ax -= params.boundsWeight
-      if (px < -BOUNDS.x + margin) ax += params.boundsWeight
-      if (py > BOUNDS.y - margin) ay -= params.boundsWeight
-      if (py < -BOUNDS.y + margin) ay += params.boundsWeight
-      if (pz > BOUNDS.z - margin) az -= params.boundsWeight
-      if (pz < -BOUNDS.z + margin) az += params.boundsWeight
+      // --- 5: smooth limiter ---
+      const Fsmooth = limitSteering(F, params.maxForce)
 
-      // Clamp steering force
-      const forceMag = Math.sqrt(ax * ax + ay * ay + az * az)
-      if (forceMag > params.maxForce) {
-        const s = params.maxForce / forceMag
-        ax *= s; ay *= s; az *= s
-      }
+      // --- 6: velocity update ---
+      const vNew = updateVelocity(v, Fsmooth, delta, params.maxSpeed)
 
-      let nvx = vx + ax * delta
-      let nvy = vy + ay * delta
-      let nvz = vz + az * delta
+      // --- 7: position update ---
+      const pNew = updatePosition(p, vNew, delta)
 
-      const speed = Math.sqrt(nvx * nvx + nvy * nvy + nvz * nvz)
-      if (speed > params.maxSpeed) {
-        const s = params.maxSpeed / speed
-        nvx *= s; nvy *= s; nvz *= s
-      }
-
-      vel[ix] = nvx
-      vel[ix + 1] = nvy
-      vel[ix + 2] = nvz
-
-      pos[ix] += nvx * delta
-      pos[ix + 1] += nvy * delta
-      pos[ix + 2] += nvz * delta
+      const ix = i * 3
+      vel[ix] = vNew[0]; vel[ix + 1] = vNew[1]; vel[ix + 2] = vNew[2]
+      pos[ix] = pNew[0]; pos[ix + 1] = pNew[1]; pos[ix + 2] = pNew[2]
     }
   }
 
