@@ -1,16 +1,73 @@
-# React + Vite
+# Fish Boid Simulation
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A browser-based 3D flocking (boids) simulation of fish, built with React Three Fiber.
+Twenty fish swim inside a bounded tank, each running the same small set of steering
+rules against its own local neighborhood — separation, alignment, cohesion, wander,
+field-of-view culling, and Fibonacci-spiral obstacle evasion — with no central
+script driving the group. The school behavior emerges from the math.
 
-Currently, two official plugins are available:
+## What's inside
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **CPU-based O(N²) boid simulation** — position/velocity state lives in plain
+  `Float32Array`s outside React, updated once per frame in a single loop
+- **Seven-rule steering system** — separation, alignment, cohesion, wander,
+  FOV-based neighbor culling, Fibonacci-cone obstacle evasion with panic-weighted
+  blending, and hard boundary clamping
+- **Rapier physics integration** — static wall colliders used purely for raycasting
+  (obstacle detection), not for moving the fish themselves
+- **Custom GLSL vertex shader** — swims the fish model via per-vertex sine
+  displacement instead of skeletal animation, for performance at scale
+- **Underwater atmosphere** — exponential fog, animated caustics floor shader,
+  directional lighting with shadows
+- **Glass-morphism intro overlay** — a draggable "hatch" panel with a porthole
+  preview of a single fish (poke it to spin it), listing the seven boid rules
 
-## React Compiler
+## Dependencies
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Beyond the base Vite + React setup, this project uses:
 
-## Expanding the ESLint configuration
+| Package | Why |
+|---|---|
+| `three` | Core 3D engine — peer dependency of R3F |
+| `@react-three/fiber` | React renderer for three.js — lets the scene be written as JSX |
+| `@react-three/drei` | Helper components (`OrbitControls`, etc.) |
+| `leva` | Live-tunable debug panel for boid parameters (weights, speeds, radii) |
+| `@react-three/rapier` | R3F bindings for the Rapier physics engine — used here for raycasting-based obstacle detection, not gravity/collision response |
+| `framer-motion` | Drag gesture + spring animation for the intro overlay's "slide to dive in" interaction |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Setup
+
+```bash
+npm install
+```
+
+This pulls in everything listed in `package.json`, including the above.
+
+## Running it
+
+```bash
+npm run dev
+```
+
+Then open the local URL Vite prints (typically `http://localhost:5173`).
+
+## Controls
+
+- **Intro screen**: drag the panel right (or drag past roughly a third of the
+  screen width) to dismiss it and reveal the tank. Hover/poke the fish in the
+  porthole to spin it.
+- **Main scene**: click-drag to orbit, scroll to zoom (bounded so you can't
+  zoom outside the tank walls).
+- **Leva panel** (top-right): live-tune boid behavior — perception radius,
+  steering weights, wander intensity, FOV angle, obstacle vision radius, and
+  panic curve exponent.
+
+## Known limitations / next steps
+
+- Simulation is O(N²) CPU-bound — fine at ~20 fish, would need spatial
+  partitioning or a GPU compute (GPGPU) rewrite to scale to hundreds/thousands
+- The custom fish swim shader and caustics floor shader are hand-written
+  `ShaderMaterial`s, so they don't automatically receive scene lighting or
+  shadows the way `MeshStandardMaterial` does — this is a known trade-off,
+  not a bug
+- Wall
