@@ -29,12 +29,14 @@
 
 
 import FishSwarm from './FishSwarm'
+import SeaFloor from './SeaFloor'
 import BoundingBox from './BoundingBox'
 
 function Scene() {
   return (
     <>
       <BoundingBox />
+      <SeaFloor/>
       <FishSwarm />
     </>
   )

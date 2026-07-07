@@ -2,22 +2,39 @@ import { useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useControls } from 'leva'
 import * as THREE from 'three'
+import { useRapier } from '@react-three/rapier'
 import { useBoids } from '../hooks/useBoids'
+import { useFishModel } from '../hooks/useFishModel'
+import { createFishSwimMaterial } from '../shaders/fishSwimMaterial'
 import { BOID_DEFAULTS } from '../utils/constants'
 
-export default function FishSwarm() {
+function Fish({ index, positions, velocities, geometry, map }) {
   const meshRef = useRef()
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const { positions, velocities, update } = useBoids(BOID_DEFAULTS.count)
+  const material = useMemo(() => createFishSwimMaterial({ map }), [map])
 
-  // Cone tip defaults to +Y. Object3D.lookAt() faces an object's -Z axis
-  // at the target. Rotating the geometry -90° around X remaps the tip
-  // from +Y to -Z, so lookAt's rotation now points the tip correctly.
-  const geometry = useMemo(() => {
-    const geo = new THREE.ConeGeometry(0.15, 0.5, 8)
-    geo.rotateX(Math.PI / 2)
-    return geo
-  }, [])
+  useFrame((state) => {
+    const ix = index * 3
+    const pos = positions.current
+    const vel = velocities.current
+
+    dummy.position.set(pos[ix], pos[ix + 1], pos[ix + 2])
+    const target = new THREE.Vector3(pos[ix] + vel[ix], pos[ix + 1] + vel[ix + 1], pos[ix + 2] + vel[ix + 2])
+    dummy.lookAt(target)
+
+    meshRef.current.position.copy(dummy.position)
+    meshRef.current.quaternion.copy(dummy.quaternion)
+
+    material.uniforms.uTime.value = state.clock.elapsedTime
+  })
+
+  return <mesh ref={meshRef} geometry={geometry} material={material} />
+}
+
+export default function FishSwarm() {
+  const { world, rapier } = useRapier()
+  const { positions, velocities, update } = useBoids(BOID_DEFAULTS.count)
+  const { geometry, map } = useFishModel()
 
   const params = useControls('Boids', {
     perceptionRadius: { value: BOID_DEFAULTS.perceptionRadius, min: 0.5, max: 8 },
@@ -34,31 +51,17 @@ export default function FishSwarm() {
   })
 
   useFrame((state, delta) => {
-    update(Math.min(delta, 0.05), params)
-
-    const pos = positions.current
-    const vel = velocities.current
-
-    for (let i = 0; i < BOID_DEFAULTS.count; i++) {
-      const ix = i * 3
-      dummy.position.set(pos[ix], pos[ix + 1], pos[ix + 2])
-
-      const target = new THREE.Vector3(
-        pos[ix] + vel[ix],
-        pos[ix + 1] + vel[ix + 1],
-        pos[ix + 2] + vel[ix + 2]
-      )
-      dummy.lookAt(target)
-
-      dummy.updateMatrix()
-      meshRef.current.setMatrixAt(i, dummy.matrix)
-    }
-    meshRef.current.instanceMatrix.needsUpdate = true
+    const safeDelta = Number.isFinite(delta) ? Math.min(delta, 0.05) : 0.016
+    update(safeDelta, params, { world, rapier })
   })
 
+  if (!geometry) return null // model still loading
+
   return (
-    <instancedMesh ref={meshRef} args={[geometry, null, BOID_DEFAULTS.count]}>
-      <meshStandardMaterial color="#4fc3f7" />
-    </instancedMesh>
+    <>
+      {Array.from({ length: BOID_DEFAULTS.count }).map((_, i) => (
+        <Fish key={i} index={i} positions={positions} velocities={velocities} geometry={geometry} map={map} />
+      ))}
+    </>
   )
 }

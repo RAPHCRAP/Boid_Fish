@@ -1,4 +1,4 @@
-export const BOUNDS = { x: 15, y: 15, z: 15 } // half-extents of the box
+export const BOUNDS = { x: 6, y: 6, z: 6 } // half-extents of the box
 
 export const BOID_DEFAULTS = {
   count: 1000,
